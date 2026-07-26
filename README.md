@@ -1,6 +1,6 @@
 # pSNV Hunter
 
-![GitHub Release](https://img.shields.io/github/v/release/nicholas-abad/psnv-hunter?include_prereleases) ![GitHub last commit](https://img.shields.io/github/last-commit/nicholas-abad/psnv-hunter) ![GitHub top language](https://img.shields.io/github/languages/top/nicholas-abad/psnv-hunter) ![Github Number of Dependencies](https://img.shields.io/badge/number_of_dependencies-122-blue) ![GitHub repo size](https://img.shields.io/github/repo-size/nicholas-abad/psnv-hunter) ![Docker Pulls](https://img.shields.io/docker/pulls/nicholasabad/psnv-hunter)
+![GitHub Release](https://img.shields.io/github/v/release/nicholas-abad/psnv-hunter?include_prereleases) ![GitHub last commit](https://img.shields.io/github/last-commit/nicholas-abad/psnv-hunter) ![GitHub top language](https://img.shields.io/github/languages/top/nicholas-abad/psnv-hunter) ![Github Number of Dependencies](https://img.shields.io/badge/number_of_dependencies-47-blue) ![GitHub repo size](https://img.shields.io/github/repo-size/nicholas-abad/psnv-hunter) ![Docker Pulls](https://img.shields.io/docker/pulls/nicholasabad/psnv-hunter)
 
 
 
@@ -28,15 +28,20 @@
 1. Clone the repository.
    ```
    git clone https://github.com/nicholas-abad/pSNV-hunter.git
+   cd pSNV-hunter
    ```
-2. Download the necessary Python packages using pip.
+2. Install [uv](https://docs.astral.sh/uv/getting-started/installation/) if you
+   don't already have it, then create the environment. `uv` reads
+   `pyproject.toml` and `uv.lock`, so everyone gets identical versions.
    ```
-   pip install -r requirements.txt
+   uv sync
    ```
 3. Run pSNV Hunter
    ```
-   python src/run_visualization_tool.py
+   uv run python src/run_visualization_tool.py
    ```
+   Run this from the repository root — the example data is loaded via relative
+   paths.
 4. The prior Python command should output the following:
 
 ![](./assets/run_visualization_tool.png)
@@ -244,7 +249,7 @@ The code display plots that have been previously-generated using the [Genome Tor
 
 ### `Notes`
 **Example**
-![](./assets/notes.png)
+![](./assets/note.png)
 
 **Description**
 The `Notes` tab allows users, whether working individually or as part of a molecular tumor board, to take and save mutation-specific notes that remain private to each entry. Users can add multiple timestamped comments, which can be saved by clicking the Save Comment button and removed by selecting the red X next to the comment.

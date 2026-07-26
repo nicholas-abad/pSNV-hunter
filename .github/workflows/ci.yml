@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# A new push supersedes an in-flight run on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Actions are pinned to exact versions. setup-uv publishes releases ahead of its
+# moving major tag (v9.0.0 exists, but there is no `v9` tag), so a major-tag
+# reference would silently lag. Bump these deliberately.
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+
+      # uv installs the interpreter itself, honouring .python-version (3.13).
+      # --frozen fails loudly if uv.lock has drifted from pyproject.toml instead
+      # of quietly resolving something different from what developers have.
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # Must run from the repository root: _config.py resolves the example data
+      # and the deep pileup fixtures through relative paths.
+      - name: Run tests
+        run: uv run pytest -q
+
+  docs:
+    name: Docs build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: astral-sh/setup-uv@v9.0.0
+        with:
+          enable-cache: true
+
+      - name: Install docs dependencies
+        run: uv sync --frozen --group docs
+
+      # Read the Docs builds this same conf.py and docs group, so a break here is
+      # a break there. Not run with -W: the build currently emits ~90 warnings
+      # that predate this workflow, so failing on them would only mask real ones.
+      - name: Build documentation
+        run: uv run --group docs sphinx-build -b html . _build/html

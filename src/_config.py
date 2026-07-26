@@ -5,7 +5,7 @@ EXAMPLE_FILES = {
 }
 
 # List of relevant paths.
-PATH_TO_DEEP_PILEUP_REPOSITORY = "/Users/nicholasabad/Desktop/workspace/data/deep_pileup/pcawg"
+PATH_TO_DEEP_PILEUP_REPOSITORY = "./example_data/deep_pileups"
 PATH_TO_GENOME_TORNADO_PLOTS_REPOSITORY = "./example_data/tornado_plots"
 
 # Set the required columns
@@ -38,6 +38,15 @@ REQUIRED_COLUMNS = [
     'num_recurrent_mutations',
     'expression_traces',
     'cn_file_of_score',
+    # The six below are dereferenced unguarded by the Patient Info and
+    # Transcription Factors tabs but were absent from this list, so a file could
+    # pass upload validation and then raise KeyError on being viewed.
+    'SEQUENCE_CONTEXT',
+    'CpGislands',
+    'created_tfs_passing_tf_expression_threshold',
+    'destroyed_tfs_passing_tf_expression_threshold',
+    'num_created_tfs_passing_tf_expression_threshold',
+    'num_destroyed_tfs_passing_tf_expression_threshold',
 ]
 
 DATAFRAME_SETTINGS = {

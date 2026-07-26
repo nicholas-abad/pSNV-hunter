@@ -1,0 +1,7 @@
+# The Dockerfile clones the repository from GitHub and only COPYs entrypoint.sh
+# from the build context, so almost nothing here needs to be sent to the daemon.
+# Without this file the context is ~428MB (mostly .venv) for a 564-byte COPY.
+*
+
+# Keep only what the Dockerfile actually COPYs.
+!entrypoint.sh

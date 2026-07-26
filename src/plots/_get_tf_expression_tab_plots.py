@@ -3,6 +3,44 @@ import ast
 import pandas as pd
 
 
+def _empty_figure(message: str):
+    """A blank figure carrying an explanation, for use in place of raising."""
+    fig = go.Figure()
+    fig.update_layout(
+        title={"text": f"<b>{message}</b>", "x": 0.5, "xanchor": "center"},
+        plot_bgcolor="white",
+        paper_bgcolor="white",
+        xaxis={"visible": False},
+        yaxis={"visible": False},
+    )
+    return fig
+
+
+def _get_tf_scores(tfbs_value, chosen_tf_name: str):
+    """Return ``(binding_affinity, raw, zscore, log)`` as floats for one TF.
+
+    Returns ``None`` when the column is ``"."``/blank, when the TF is absent, or
+    when the entry is too short or non-numeric. Scores are converted to floats
+    here because they are plotted against the violin traces' numeric y axis.
+    """
+    if not isinstance(tfbs_value, str) or not tfbs_value.strip() or tfbs_value == ".":
+        return None
+    for entry in tfbs_value.split(";"):
+        fields = entry.split(",")
+        if len(fields) < 7 or fields[0] != chosen_tf_name:
+            continue
+        try:
+            return (
+                float(fields[1]),
+                float(fields[4]),
+                float(fields[5]),
+                float(fields[6]),
+            )
+        except (TypeError, ValueError):
+            return None
+    return None
+
+
 def tf_expression_violin_plot(
     row: pd.Series,
     chosen_tf_name: str,
@@ -12,6 +50,29 @@ def tf_expression_violin_plot(
     name_of_pid_column: str="pid",
 ):
     expression_trace = ast.literal_eval(row[name_of_expression_traces_column])
+    cohort = row[name_of_cohort_column]
+
+    # The tab strip is built from the created/destroyed TF columns, which are not
+    # guaranteed to agree with the expression_traces dict or the JASPAR column.
+    # Bail out with an explanatory figure instead of raising KeyError.
+    if chosen_tf_name not in expression_trace:
+        return _empty_figure(
+            f"No expression data available for {chosen_tf_name}"
+        )
+    if cohort not in expression_trace[chosen_tf_name]:
+        return _empty_figure(
+            f"No expression data for {chosen_tf_name} in cohort {cohort}"
+        )
+
+    # Locate this TF in the JASPAR column up front. Previously the scores were
+    # read inside the per-selection loop, so a TF missing from the column left
+    # `binding_affinity`/`raw`/`zscore`/`log` unbound and raised NameError.
+    scores = _get_tf_scores(row[name_of_tfbs_column], chosen_tf_name)
+    if scores is None:
+        return _empty_figure(
+            f"{chosen_tf_name} was not found in the transcription factor column"
+        )
+    binding_affinity, raw, zscore, log = scores
 
     fig = go.Figure()
 
@@ -24,7 +85,6 @@ def tf_expression_violin_plot(
             legend_title = "Log"
 
         # Add background traces.
-        cohort = row[name_of_cohort_column]
         n = len(expression_trace[chosen_tf_name][cohort][selection])
 
         fig.add_trace(
@@ -43,14 +103,6 @@ def tf_expression_violin_plot(
             )
         )
         # Add scatter plot.
-        if row[name_of_tfbs_column] == ".":
-            continue
-
-        for entry in row[name_of_tfbs_column].split(";"):
-            tf_name = entry.split(",")[0]
-            if tf_name == chosen_tf_name:
-                binding_affinity = entry.split(",")[1]
-                raw, zscore, log = entry.split(",")[4:7]
         if selection == "zscore":
             score = zscore
         elif selection == "raw":
@@ -69,7 +121,7 @@ def tf_expression_violin_plot(
                 text=["Current Gene"],
                 legendgroup=selection,
                 visible=True if selection == "raw" else "legendonly",
-                name=f'{row[name_of_pid_column][:8]}'
+                name=f'{str(row[name_of_pid_column])[:8]}'
             )
         )
 
