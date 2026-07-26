@@ -55,9 +55,14 @@ NAME_OF_PID_COLUMN = DATAFRAME_SETTINGS["name_of_pid_column"]
 # Global layout with dcc.Store
 app.layout = html.Div([
     dcc.Location(id='url', refresh=False),
-    dcc.Store(id='uploaded-files-store', storage_type='memory'),  # Store data in memory storage
-    dcc.Store(id='notes-store', storage_type='memory', data={}),  # Store notes for each row
-    dcc.Store(id='saved-mutations', storage_type='memory', data = {}),
+    # Manifest of loaded filenames. Written only by handle_file_upload, and read
+    # by update_uploaded_files to refresh the table -- this ordering is what
+    # keeps a single callback in charge of parsing and validating uploads.
+    dcc.Store(id='uploaded-files-store', storage_type='memory'),
+    # Notes live in the global layout only. file_viewer_layout used to declare a
+    # second dcc.Store with this same id, which put two components with one id in
+    # the rendered tree and meant the viewer's empty store shadowed this one.
+    dcc.Store(id='notes-store', storage_type='memory', data={}),
     html.Div(id='page-content')
 ])
 
@@ -67,13 +72,34 @@ uploaded_files = {}
 # Placeholder for the selected dataframe.
 chosen_filename = None
 
-# Load in the gene/tf name and description database.
+# Gene/TF name and description database.
 # NOTE: Taken from https://github.com/nicholas-abad/ncbi_gene_names_and_descriptions
-descriptions_database = pd.read_csv("https://media.githubusercontent.com/media/nicholas-abad/ncbi_gene_names_and_descriptions/refs/heads/main/outputs/gene_names_and_descriptions_2025-Feb-04_18%3A24%3A13.csv", delimiter="\t")
+DESCRIPTIONS_DATABASE_URL = "https://media.githubusercontent.com/media/nicholas-abad/ncbi_gene_names_and_descriptions/refs/heads/main/outputs/gene_names_and_descriptions_2025-Feb-04_18%3A24%3A13.csv"
+
+_descriptions_database = None
+
+
+def get_descriptions_database():
+    """Return the gene/TF description table, fetching it once on first use.
+
+    Loaded lazily rather than at import time for two reasons: importing the
+    module no longer requires network access (so it can be tested offline), and
+    a transient failure or a rename of the date-stamped file upstream no longer
+    stops the app from starting. On failure this degrades to an empty table,
+    which makes _get_ncbi_definition_from_database report "<unknown>".
+    """
+    global _descriptions_database
+    if _descriptions_database is None:
+        try:
+            _descriptions_database = pd.read_csv(DESCRIPTIONS_DATABASE_URL, delimiter="\t")
+        except Exception as exc:  # noqa: BLE001 - any failure must not block startup
+            print(f"WARNING: could not load gene/TF descriptions ({exc}); "
+                  "descriptions will show as <unknown>.")
+            _descriptions_database = pd.DataFrame(columns=["Symbol", "Summary"])
+    return _descriptions_database
 
 def homepage_layout():
     return dbc.Container([
-        dcc.Store(id='previous-data', data=[]),  # Store for previous data state,
         dbc.Row([
             dbc.Col(html.H1("pSNV Hunter: Upload Your Data Files", className="text-center mt-3 mb-3"), width=12)
         ]),
@@ -190,8 +216,6 @@ def homepage_layout():
 
 def file_viewer_layout():
     return dbc.Container([
-        dcc.Store(id='notes-store', storage_type='memory', data={}),
-        dcc.Store(id='saved-mutations', storage_type='memory', data={}),
         dbc.Row([
             dbc.Col(
                 html.Div([
@@ -409,21 +433,27 @@ def file_viewer_layout():
     State("data-table", "data")
 )
 def download_current_dataset(n_clicks, data_table):
-    ctx = dash.callback_context
-
     # Check if the button has been clicked
-    if not n_clicks:
-        return 
-        
-    # Get the current timestamp
-    current_time = datetime.now().strftime("%Y-%m-%d_%H:%M:%S")
-    
-    name_of_file = f"{chosen_filename}_psnv_hunter_{current_time}.csv"
-    
+    if not n_clicks or not data_table:
+        return no_update
+
+    # Get the current timestamp. Colons are not legal in filenames on Windows
+    # and are awkward on macOS, so the time is dash-separated.
+    current_time = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+
+    # `chosen_filename` is None until a file is picked in the offcanvas.
+    name_of_file = f"{chosen_filename or 'dataset'}_psnv_hunter_{current_time}.csv"
+
+    # Export what is on screen. This used to export
+    # uploaded_files[chosen_filename] -- the frame as it was last *saved* --
+    # while accepting `data_table` and ignoring it, so any edit made since the
+    # last "Save Interesting Column" click was silently missing from the
+    # download (and an unset chosen_filename raised KeyError).
     return dcc.send_data_frame(
-        uploaded_files[chosen_filename].to_csv, name_of_file
+        pd.DataFrame(data_table).to_csv, name_of_file, index=False
     )
-    
+
+
 
 @app.callback(
     Output("save-interesting-message", "children"),
@@ -436,16 +466,16 @@ def download_current_dataset(n_clicks, data_table):
     prevent_initial_call=True
 )
 def display_saving_interesting_message(n_clicks, data_table):
-    ctx = dash.callback_context
-
-    # Check if the button has been clicked
-    if not n_clicks:
+    # prevent_initial_call=True means n_clicks is always >= 1 here, so the old
+    # `if not n_clicks` branch was unreachable -- and its message ("No file
+    # selected to save changes.") described a different condition entirely.
+    if chosen_filename is None:
         return "No file selected to save changes."
+    if not data_table:
+        return "There is no data to save."
 
     uploaded_files[chosen_filename] = pd.DataFrame(data_table)
-    
-    
-    
+
     # Get the current timestamp
     current_time = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
@@ -502,65 +532,94 @@ def display_page(pathname):
         return file_viewer_layout()
     return homepage_layout()
 
+def _read_dataset(source) -> pd.DataFrame:
+    """Read one tab-separated dataset and give it the columns the app adds."""
+    df = pd.read_csv(source, delimiter="\t")
+    if "notes" not in list(df.columns):
+        df["notes"] = ""
+        df["notes"] = df["notes"].astype("object")
+    return df
+
+
+def _decode_upload(content: str) -> io.StringIO:
+    """Turn a dcc.Upload `contents` string into a file-like object."""
+    _, content_string = content.split(',')
+    return io.StringIO(io.BytesIO(base64.b64decode(content_string)).read().decode('utf-8'))
+
+
+def _missing_required_columns(df: pd.DataFrame):
+    return [col for col in REQUIRED_COLUMNS if col not in df.columns]
+
+
+def _load_datasets(sources):
+    """Validate and store each ``(name, opener)`` in ``sources``.
+
+    Returns ``(loaded_names, error_message_or_None)``. A dataset that fails
+    validation is *not* stored: previously a second callback parsed the same
+    upload without validating and stored it anyway, so a file the UI had just
+    rejected was still selectable in the viewer.
+    """
+    loaded = []
+    for name, opener in sources:
+        try:
+            df = _read_dataset(opener())
+        except Exception as e:
+            return loaded, f"Error processing file {name}: {str(e)}"
+
+        missing_columns = _missing_required_columns(df)
+        if missing_columns:
+            return loaded, f"Error: {name} is missing columns: {', '.join(missing_columns)}"
+
+        uploaded_files[name] = df
+        loaded.append(name)
+    return loaded, None
+
+
 @app.callback(
-    Output('upload-message', 'children'),
+    [Output('upload-message', 'children'),
+     Output('uploaded-files-store', 'data')],
     [Input('file-upload', 'contents'),
-     Input('load-example', 'n_clicks'),
-     Input('data-table', 'data')],  # Triggered when DataTable is edited
-    [State('file-upload', 'filename')],  # Capture original table data for comparison
+     Input('load-example', 'n_clicks')],
+    [State('file-upload', 'filename')],
     prevent_initial_call=True
 )
-def handle_file_upload_save_edits(contents, n_clicks, updated_data, filenames):
-    global uploaded_files
+def handle_file_upload(contents, n_clicks, filenames):
+    """Sole owner of reading, validating and storing datasets.
 
-    ctx = dash.callback_context
-    if not ctx.triggered:
-        return "No files uploaded yet."
+    Dropped the old Input('data-table', 'data'): editing a cell fired this
+    callback, which fell through to "No valid action performed." and wiped the
+    upload result message. Nothing was ever saved on that path despite the old
+    name (handle_file_upload_save_edits) implying otherwise.
+    """
+    triggered_id = ctx.triggered_id
 
-    triggered_id = ctx.triggered[0]['prop_id'].split('.')[0]
-    
-
-    # Handle example file loading
     if triggered_id == 'load-example':
-        try:
-            for example_file, path in EXAMPLE_FILES.items():
-                df = pd.read_csv(path, delimiter="\t")
+        loaded, error = _load_datasets(
+            [(name, lambda p=path: p) for name, path in EXAMPLE_FILES.items()]
+        )
+        if error:
+            return error, no_update
+        return (
+            f"Successfully loaded {len(loaded)} example file(s): {', '.join(loaded)}.",
+            list(uploaded_files),
+        )
 
-                # Validate required columns
-                missing_columns = [col for col in REQUIRED_COLUMNS if col not in df.columns]
-                if missing_columns:
-                    return f"Error: {example_file} is missing columns: {', '.join(missing_columns)}"
-
-                uploaded_files[example_file] = df
-
-            return "Successfully loaded example files: example_1.vcf and example_2.vcf."
-        except Exception as e:
-            return f"Error loading example files: {str(e)}"
-
-    # Handle user-uploaded files
     if triggered_id == 'file-upload' and contents:
         if not isinstance(filenames, list):
             filenames = [filenames]
             contents = [contents]
 
-        for content, filename in zip(contents, filenames):
-            content_type, content_string = content.split(',')
-            decoded = io.StringIO(io.BytesIO(base64.b64decode(content_string)).read().decode('utf-8'))
-            try:
-                df = pd.read_csv(decoded, delimiter="\t")
+        loaded, error = _load_datasets(
+            [(filename, lambda c=content: _decode_upload(c))
+             for content, filename in zip(contents, filenames)]
+        )
+        if error:
+            # Surface the manifest anyway: files validated before the failure
+            # were stored, and the table should reflect that.
+            return error, list(uploaded_files)
+        return f"Successfully uploaded {len(loaded)} file(s).", list(uploaded_files)
 
-                # Validate required columns
-                missing_columns = [col for col in REQUIRED_COLUMNS if col not in df.columns]
-                if missing_columns:
-                    return f"Error: {filename} is missing columns: {', '.join(missing_columns)}"
-
-                uploaded_files[filename] = df
-            except Exception as e:
-                return f"Error processing file {filename}: {str(e)}"
-
-        return f"Successfully uploaded {len(filenames)} file(s)."
-
-    return "No valid action performed."
+    return "No valid action performed.", no_update
 
 # Callback to generate file list with shapes as Nav items on the file viewer page
 @app.callback(
@@ -703,7 +762,7 @@ def display_graph(selected_rows, active_tab, table_data):
                 # 2. Gene definition
                 html.H1("NCBI Gene Summary", style=PLOTLY_BOLDED_STYLE),
                 html.Div(
-                    f"{_get_ncbi_definition_from_database(name_of_gene_or_tf = row[NAME_OF_GENE_COLUMN], descriptions_database = descriptions_database)}"
+                    f"{_get_ncbi_definition_from_database(name_of_gene_or_tf = row[NAME_OF_GENE_COLUMN], descriptions_database = get_descriptions_database())}"
                 )
                 
             ]
@@ -1015,7 +1074,7 @@ def update_tf_plot(active_tf, selected_rows, table_data):
                                     "textAlign": "center"
                                 }
                             ),
-                            html.Div(f"{_get_ncbi_definition_from_database(name_of_gene_or_tf=active_tf, descriptions_database=descriptions_database)}"),
+                            html.Div(f"{_get_ncbi_definition_from_database(name_of_gene_or_tf=active_tf, descriptions_database=get_descriptions_database())}"),
                         ],
                         width=4,
                     ),
@@ -1289,51 +1348,29 @@ def display_carousel_for_chosen_tf(active_tf, selected_rows, table_data):
 
 @app.callback(
     Output('uploaded-files-table', 'data'),
-    [Input('file-upload', 'contents'),
-     Input('load-example', 'n_clicks'),
+    [Input('uploaded-files-store', 'data'),
      Input('uploaded-files-table', 'data')],
-    [State('file-upload', 'filename')],
     prevent_initial_call=True
 )
-def update_uploaded_files(contents, n_clicks, current_data, filenames):
-    global uploaded_files
+def update_uploaded_files(loaded_manifest, current_data):
+    """Render the uploaded-files table, and handle row deletion.
 
-    ctx = dash.callback_context
-    triggered_id = ctx.triggered[0]['prop_id'].split('.')[0]
-
-    # Handle new file uploads
-    if triggered_id == 'file-upload' and contents:
-        if not isinstance(filenames, list):
-            filenames = [filenames]
-            contents = [contents]
-
-        for content, filename in zip(contents, filenames):
-            _, content_string = content.split(',')
-            decoded = io.StringIO(io.BytesIO(base64.b64decode(content_string)).read().decode('utf-8'))
-            try:
-                df = pd.read_csv(decoded, delimiter="\t")
-                if "notes" not in list(df.columns):
-                    df["notes"] = ""
-                    df["notes"] = df["notes"].astype("object")
-                uploaded_files[filename] = df
-            except Exception as e:
-                return dash.no_update
-
-    # Handle loading example files
-    if triggered_id == 'load-example':
-        for example_file, path in EXAMPLE_FILES.items():
-            df = pd.read_csv(path, delimiter="\t")
-            if "notes" not in list(df.columns):
-                df["notes"] = ""
-                df["notes"] = df["notes"].astype("object")
-            uploaded_files[example_file] = df
+    This used to parse and store uploads itself, duplicating
+    handle_file_upload's work but *without* its required-column validation --
+    so a rejected file was stored here regardless. It now only reads
+    `uploaded_files`, driven by the manifest that handle_file_upload writes.
+    """
+    triggered_id = ctx.triggered_id
 
     # Handle file deletion
-    if triggered_id == 'uploaded-files-table':
+    if triggered_id == 'uploaded-files-table' and current_data is not None:
         # Get the set of filenames currently displayed in the table
         displayed_filenames = {row['filename'] for row in current_data}
-        # Remove any files not in the displayed filenames from uploaded_files
-        uploaded_files = {k: v for k, v in uploaded_files.items() if k in displayed_filenames}
+        # Drop anything no longer displayed. Done in place: rebinding the global
+        # to a new dict left any reference captured elsewhere pointing at the old
+        # one.
+        for filename in [f for f in uploaded_files if f not in displayed_filenames]:
+            del uploaded_files[filename]
 
     # Generate updated table data
     table_data = [
