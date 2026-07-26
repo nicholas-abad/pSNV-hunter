@@ -15,9 +15,9 @@ import glob
 from plots._get_gene_expression_tab_plots import gene_expression_violin_plot
 from plots._get_tf_expression_tab_plots import tf_expression_violin_plot
 import plots._get_deep_pileup_plots as deeppileup
-from _helper_functions import _get_information_page, _get_reverse_complement, _get_ncbi_definition_from_database
+from _helper_functions import _get_information_page, _get_reverse_complement, _get_ncbi_definition_from_database, _get_tfbs_effect
 from _config import EXAMPLE_FILES, REQUIRED_COLUMNS, DATAFRAME_SETTINGS, PATH_TO_DEEP_PILEUP_REPOSITORY, PATH_TO_GENOME_TORNADO_PLOTS_REPOSITORY
-from _visualization_styles import PLOTLY_BOLDED_STYLE, SEPARATION_LINE_FOR_TABS
+from _visualization_styles import PLOTLY_BOLDED_STYLE, SEPARATION_LINE_FOR_TABS, NUCLEOTIDE_COLORS, UNKNOWN_BASE_COLOR
 
 # Initialize the Dash app with Bootstrap
 app = dash.Dash(
@@ -937,25 +937,21 @@ def display_graph(selected_rows, active_tab, table_data):
      State("data-table", "data")]
 )
 def update_tf_plot(active_tf, selected_rows, table_data):
-    selected_index = selected_rows[0]
-    row = table_data[selected_index]
+    # Validate before dereferencing anything. This guard used to sit below the
+    # row lookup and TFBS parsing, so an empty selection raised IndexError.
+    if not active_tf or not selected_rows or not table_data:
+        return dcc.Graph(figure=px.scatter(title="Select a transcription factor to display its graph"))
+
+    row = table_data[selected_rows[0]]
     row = row if type(row) == pd.Series else pd.Series(row)
 
     # Get the binding affinity / created or destroyed TFBS.
-    for transcription_factor_entry in row[NAME_OF_TFBS_COLUMN].split(";"):
-        tf_name, binding_affinity = transcription_factor_entry.split(",")[:2]
-        if tf_name == active_tf:
-            break
-    if float(binding_affinity) >= TFBS_BINDING_AFFINITY_CREATION_THRESHOLD:
-        created_or_destroyed = "created"
-    elif float(binding_affinity) <= TFBS_BINDING_AFFINITY_DESTRUCTION_THRESHOLD:
-        created_or_destroyed = "destroyed"
-    else:
-        created_or_destroyed = "<unknown>"
-    
-    # Graphs.
-    if not active_tf or not selected_rows or not table_data:
-        return dcc.Graph(figure=px.scatter(title="Select a transcription factor to display its graph"))
+    _, created_or_destroyed = _get_tfbs_effect(
+        row.get(NAME_OF_TFBS_COLUMN),
+        active_tf,
+        TFBS_BINDING_AFFINITY_CREATION_THRESHOLD,
+        TFBS_BINDING_AFFINITY_DESTRUCTION_THRESHOLD,
+    )
 
     fig = tf_expression_violin_plot(
         row = row,
@@ -1048,9 +1044,13 @@ def update_tf_plot(active_tf, selected_rows, table_data):
     ]
 )
 def display_original_sequence(values, marks, active_tab, selected_rows, table_data):
-    if not selected_rows or not table_data:
-        return no_update, no_update, no_update, no_update
-    
+    # One Output, so exactly one return value. This used to return four
+    # no_updates, which Dash rejects outright.
+    # `marks` is populated by display_original_sequence_slider below; this
+    # callback can fire on the tab change before that has happened.
+    if not selected_rows or not table_data or not values or not marks:
+        return no_update
+
     row = table_data[selected_rows[0]]
     if type(row) != pd.Series:
         row = pd.Series(row)
@@ -1062,13 +1062,7 @@ def display_original_sequence(values, marks, active_tab, selected_rows, table_da
     starting_value = values[0] - 1
     ending_value = values[-1]
 
-    color_scheme = {
-        "C": "#255c99",
-        "T": "#d62839",
-        "G": "#f7b32b",
-        "A": "#58b67f",
-        ",": "#000000",
-    }
+    color_scheme = NUCLEOTIDE_COLORS
 
     sequence = "".join([marks[letter]["label"] for letter in marks])
     output = []
@@ -1079,7 +1073,7 @@ def display_original_sequence(values, marks, active_tab, selected_rows, table_da
                     f"{letter}",
                     style={
                         "display": "inline-block",
-                        "color": f"{color_scheme[letter]}",
+                        "color": f"{color_scheme.get(letter, UNKNOWN_BASE_COLOR)}",
                         "width": "30px",
                         "text-align": "center",
                     },
@@ -1093,7 +1087,7 @@ def display_original_sequence(values, marks, active_tab, selected_rows, table_da
                             f"{letter}",
                             style={
                                 "display": "inline-block",
-                                "color": f"{color_scheme[letter]}",
+                                "color": f"{color_scheme.get(letter, UNKNOWN_BASE_COLOR)}",
                                 "border-width": "3px",
                                 "border-style": "solid",
                                 "border-color": "black",
@@ -1140,13 +1134,7 @@ def display_original_sequence_slider(active_tab, selected_rows, table_data):
     sequence_context = sequence_context.replace(",", ref)
 
     # Get the range slider.
-    color_scheme = {
-        "C": "#255c99",
-        "T": "#d62839",
-        "G": "#f7b32b",
-        "A": "#58b67f",
-        ",": "#000000",
-    }
+    color_scheme = NUCLEOTIDE_COLORS
 
     marks_dictionary = {}
 
@@ -1154,7 +1142,7 @@ def display_original_sequence_slider(active_tab, selected_rows, table_data):
         marks_dictionary[value] = {
             "label": str(sequence_context[value - 1]),
             "style": {
-                "color": f"{color_scheme[str(sequence_context[value - 1])]}",
+                "color": f"{color_scheme.get(str(sequence_context[value - 1]), UNKNOWN_BASE_COLOR)}",
                 "font-size": "100%",
             },
         }
@@ -1170,44 +1158,6 @@ def display_original_sequence_slider(active_tab, selected_rows, table_data):
     
     return minimum, maximum, value, marks_dictionary
     
-@app.callback(
-    Output("display-actual-tf-sequence", "children"),
-    [
-        Input("display-actual-tf-sequence-slider", "value"),
-        Input("display-actual-tf-sequence-slider", "marks"),
-    ],
-)
-def display_original_sequence(values, marks):
-    if marks and values:
-        starting_value = values[0] - 1
-        ending_value = values[-1]
-
-        color_scheme = {
-            "C": "#255c99",
-            "T": "#d62839",
-            "G": "#f7b32b",
-            "A": "#58b67f",
-            ",": "#000000",
-        }
-
-        sequence = "".join([marks[letter]["label"] for letter in marks])
-
-        return [
-            html.H1(
-                f"{letter}",
-                style={
-                    "display": "inline-block",
-                    "color": f"{color_scheme[letter]}",
-                    "text-align": "center",
-                    "width": "30px",
-                },
-            )
-            for letter in sequence[starting_value:ending_value]
-        ]
-    else:
-        return []
-
-
 @app.callback(
     [Output('notes-store', 'data'),
      Output('notes-display', 'children')],
@@ -1408,34 +1358,33 @@ def update_uploaded_files(contents, n_clicks, current_data, filenames):
     ]
 )
 def display_mutation(active_tf, selected_rows, table_data):
-    if not selected_rows or not table_data:
+    if not active_tf or not selected_rows or not table_data:
         return []
-    
+
     row = table_data[selected_rows[0]]
-    
+
     if type(row) != pd.Series:
         row = pd.Series(row)
-    
+
     ref = row[NAME_OF_REFERENCE_NUCLEOTIDE_COLUMN]
     alt = row[NAME_OF_ALTERNATIVE_NUCLEOTIDE_COLUMN]
 
     revcomp_ref = _get_reverse_complement(ref)
     revcomp_alt = _get_reverse_complement(alt)
 
-    created_or_destroyed = "<unknown>"
-
-    if row[NAME_OF_TFBS_COLUMN] != ".":
-        for entry in row[NAME_OF_TFBS_COLUMN].split(";"):
-            tf_name = entry.split(",")[0]
-            binding_affinity = float(entry.split(",")[1])
-            if tf_name == active_tf:
-                created_or_destroyed = (
-                    "created" if binding_affinity >= TFBS_BINDING_AFFINITY_CREATION_THRESHOLD else "destroyed"
-                )
-                break
+    # Shares its classification with update_tf_plot. The inline version here
+    # used a two-way created/destroyed split, so a TFBS sitting between the two
+    # thresholds was reported as "destroyed" in this panel while the panel
+    # beside it called the same TFBS "<unknown>".
+    _, created_or_destroyed = _get_tfbs_effect(
+        row.get(NAME_OF_TFBS_COLUMN),
+        active_tf,
+        TFBS_BINDING_AFFINITY_CREATION_THRESHOLD,
+        TFBS_BINDING_AFFINITY_DESTRUCTION_THRESHOLD,
+    )
 
     return [
-        html.H3(f"{tf_name} was predicted to be {created_or_destroyed}."),
+        html.H3(f"{active_tf} was predicted to be {created_or_destroyed}."),
         html.H1(
             f"Mutation: {ref} > {alt} / Rev Comp: {revcomp_ref} > {revcomp_alt}"
         ),

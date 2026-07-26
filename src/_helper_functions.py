@@ -11,6 +11,57 @@ def _get_ncbi_definition_from_database(
         return descriptions_database[descriptions_database["Symbol"] == name_of_gene_or_tf]["Summary"].iloc[0]
     return "<unknown>"
 
+def _parse_tfbs_entries(tfbs_value):
+    """Yield ``(tf_name, fields)`` for every TFBS entry in the JASPAR column.
+
+    The column holds ``;``-separated entries, each a ``,``-separated tuple of
+    (tf_name, binding_affinity, seq1, seq2, raw, zscore, log, tf_sequence_logo).
+    A lone ``"."`` means the mutation affected no binding site.
+
+    Entries that are empty or too short to carry a name and an affinity are
+    skipped rather than raised on: this column comes straight from a
+    user-supplied .vcf, so a malformed row should not take down a callback.
+    """
+    if not isinstance(tfbs_value, str) or not tfbs_value.strip() or tfbs_value == ".":
+        return
+    for entry in tfbs_value.split(";"):
+        fields = entry.split(",")
+        if len(fields) < 2 or not fields[0]:
+            continue
+        yield fields[0], fields
+
+
+def _get_tfbs_effect(
+    tfbs_value,
+    tf_name: str,
+    creation_threshold: float,
+    destruction_threshold: float,
+):
+    """Return ``(binding_affinity, effect)`` for ``tf_name``.
+
+    ``effect`` is one of ``"created"``, ``"destroyed"`` or ``"<unknown>"``. A
+    binding affinity that falls *between* the two thresholds is ``"<unknown>"``:
+    such a TFBS was neither created nor destroyed, so reporting it either way
+    would be wrong.
+
+    Returns ``(None, "<unknown>")`` when ``tf_name`` does not appear in the
+    column at all, or when its affinity is not parseable as a number.
+    """
+    for name, fields in _parse_tfbs_entries(tfbs_value):
+        if name != tf_name:
+            continue
+        try:
+            binding_affinity = float(fields[1])
+        except (TypeError, ValueError):
+            return None, "<unknown>"
+        if binding_affinity >= creation_threshold:
+            return binding_affinity, "created"
+        if binding_affinity <= destruction_threshold:
+            return binding_affinity, "destroyed"
+        return binding_affinity, "<unknown>"
+    return None, "<unknown>"
+
+
 def _get_reverse_complement(seq: str) -> str:
     """
     Get the reverse complement of a DNA sequence.
