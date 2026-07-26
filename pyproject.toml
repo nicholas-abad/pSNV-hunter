@@ -13,6 +13,9 @@ dependencies = [
 ]
 
 [dependency-groups]
+dev = [
+    "pytest>=9.1.1",
+]
 docs = [
     "sphinx",
     "myst-parser",
@@ -23,3 +26,9 @@ docs = [
 # There is no importable package here; the app is run as a script
 # (see the "Getting Started" section of README.md).
 package = false
+
+[tool.pytest.ini_options]
+# tests/ is added to sys.path so conftest helpers are importable, matching the
+# flat import layout the app itself uses.
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
