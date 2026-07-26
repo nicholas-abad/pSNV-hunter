@@ -5,7 +5,7 @@ EXAMPLE_FILES = {
 }
 
 # List of relevant paths.
-PATH_TO_DEEP_PILEUP_REPOSITORY = "/Users/nicholasabad/Desktop/workspace/data/deep_pileup/pcawg"
+PATH_TO_DEEP_PILEUP_REPOSITORY = "./example_data/deep_pileups"
 PATH_TO_GENOME_TORNADO_PLOTS_REPOSITORY = "./example_data/tornado_plots"
 
 # Set the required columns

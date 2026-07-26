@@ -4,13 +4,12 @@ import pandas as pd
 
 
 def af_greater_than_25_scatterplot(
-    path_to_overview_file: str, 
-    only_relevant: bool = True
+    path_to_overview_file: str,
+    only_relevant: bool = True,
+    gene_name: str = "<unknown>",
+    position: str = "<unknown>",
 ):
     data = pd.read_csv(path_to_overview_file, delimiter="\t")
-
-    gene_name = path_to_overview_file.split("/")[-5]
-    position = path_to_overview_file.split("/")[-4]
 
     cohorts = {}
     for idx, row in data.iterrows():
@@ -41,8 +40,12 @@ def af_greater_than_25_scatterplot(
 
     num_current_cohorts = len(x_axis)
 
-    if len(x_axis) == 0:
-        return af_greater_than_25_scatterplot(path_to_overview_file, False)
+    # Retry once without the relevance filter. Guarding on `only_relevant` keeps
+    # this from recursing forever when the file yields no cohorts at all.
+    if len(x_axis) == 0 and only_relevant:
+        return af_greater_than_25_scatterplot(
+            path_to_overview_file, False, gene_name, position
+        )
 
     else:
         fig = go.Figure()
@@ -99,15 +102,14 @@ def af_greater_than_25_scatterplot(
 
 
 def at_least_two_variant_alleles_scatterplot(
-    path_to_overview_file: str, 
+    path_to_overview_file: str,
     only_relevant: bool = True,
     ref: str = None,
     alt: str = None,
+    gene_name: str = "<unknown>",
+    position: str = "<unknown>",
 ):
     data = pd.read_csv(path_to_overview_file, delimiter="\t")
-
-    gene_name = path_to_overview_file.split("/")[-5]
-    position = path_to_overview_file.split("/")[-4]
 
     cohorts = {}
 
@@ -164,8 +166,12 @@ def at_least_two_variant_alleles_scatterplot(
 
     num_current_cohorts = len(x_axis)
 
-    if len(x_axis) == 0:
-        return at_least_two_variant_alleles_scatterplot(path_to_overview_file, False, ref, alt)
+    # Retry once without the relevance filter. Guarding on `only_relevant` keeps
+    # this from recursing forever when the file yields no cohorts at all.
+    if len(x_axis) == 0 and only_relevant:
+        return at_least_two_variant_alleles_scatterplot(
+            path_to_overview_file, False, ref, alt, gene_name, position
+        )
     else:
         fig = go.Figure()
 

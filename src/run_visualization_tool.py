@@ -794,30 +794,35 @@ def display_graph(selected_rows, active_tab, table_data):
         if not chromosome.startswith("chr"):
             chromosome = f"chr{chromosome}"
         
+        locus = f"{chromosome}:{pos}"
         path_to_potential_deep_pileup_folder = os.path.join(
-            PATH_TO_DEEP_PILEUP_REPOSITORY, str(gene), f"{chromosome}:{pos}"
+            PATH_TO_DEEP_PILEUP_REPOSITORY, str(gene), locus
         )
         if os.path.exists(path_to_potential_deep_pileup_folder):
             path_to_overview_file = glob.glob(
                 os.path.join(path_to_potential_deep_pileup_folder, "Overview.tsv")
             )[0]
             plot_one = deeppileup.af_greater_than_25_scatterplot(
-                path_to_overview_file, True
+                path_to_overview_file, True,
+                gene_name=str(gene), position=locus
             )
             plot_two = (
                 deeppileup.at_least_two_variant_alleles_scatterplot(
                     path_to_overview_file, True,
-                    ref=ref, alt=alt
+                    ref=ref, alt=alt,
+                    gene_name=str(gene), position=locus
                 )
             )
 
             plot_one_a = deeppileup.af_greater_than_25_scatterplot(
-                path_to_overview_file, False
+                path_to_overview_file, False,
+                gene_name=str(gene), position=locus
             )
             plot_two_a = (
                 deeppileup.at_least_two_variant_alleles_scatterplot(
                     path_to_overview_file, False,
-                    ref=ref, alt=alt
+                    ref=ref, alt=alt,
+                    gene_name=str(gene), position=locus
                 )
             )
 
@@ -1439,4 +1444,13 @@ def display_mutation(active_tf, selected_rows, table_data):
 
 # Run the app
 if __name__ == '__main__':
-    app.run_server(host="0.0.0.0", port=8050, debug=True, dev_tools_ui=False)
+    # Defaults bind to localhost only. The Docker image sets PSNV_HOST=0.0.0.0 so
+    # that `docker run -p 8050:8050` still reaches the app. Leave PSNV_DEBUG unset
+    # outside of local development: debug mode serves the Werkzeug console, which
+    # allows arbitrary code execution to anyone who can reach the port.
+    app.run(
+        host=os.environ.get("PSNV_HOST", "127.0.0.1"),
+        port=int(os.environ.get("PSNV_PORT", "8050")),
+        debug=os.environ.get("PSNV_DEBUG", "") == "1",
+        dev_tools_ui=False,
+    )
