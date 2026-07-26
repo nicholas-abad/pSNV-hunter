@@ -1,0 +1,25 @@
+[project]
+name = "psnv-hunter"
+version = "0.1.0"
+description = "A comprehensive visualization tool for promoter SNV prioritization"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "dash==3.2.0",
+    "dash-bio==1.0.2",
+    "dash-bootstrap-components==2.0.4",
+    "pandas==2.3.2",
+    "plotly==6.3.0",
+]
+
+[dependency-groups]
+docs = [
+    "sphinx",
+    "myst-parser",
+    "sphinx-rtd-theme",
+]
+
+[tool.uv]
+# There is no importable package here; the app is run as a script
+# (see the "Getting Started" section of README.md).
+package = false
