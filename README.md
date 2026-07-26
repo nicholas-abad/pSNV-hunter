@@ -249,7 +249,7 @@ The code display plots that have been previously-generated using the [Genome Tor
 
 ### `Notes`
 **Example**
-![](./assets/notes.png)
+![](./assets/note.png)
 
 **Description**
 The `Notes` tab allows users, whether working individually or as part of a molecular tumor board, to take and save mutation-specific notes that remain private to each entry. Users can add multiple timestamped comments, which can be saved by clicking the Save Comment button and removed by selecting the red X next to the comment.

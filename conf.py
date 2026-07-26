@@ -19,7 +19,25 @@ release = 'Beta 0.1'
 extensions = ['myst_parser']
 
 templates_path = ['_templates']
-exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
+
+# The source directory is the repository root, so Sphinx will treat *any*
+# markdown/rst under it as a document. Without the exclusions below it picks up
+# ~49 licence and README files vendored inside .venv, which both floods the build
+# with "document isn't included in any toctree" warnings and publishes pages for
+# third-party dependencies.
+exclude_patterns = [
+    '_build',
+    'Thumbs.db',
+    '.DS_Store',
+    '.venv',
+    '.git',
+    '.github',
+    '.pytest_cache',
+    'src/deprecated',
+    'src/assets',  # holds a vendored dash-bootstrap README
+    'tests',
+    'example_data',
+]
 
 
 
@@ -27,4 +45,5 @@ exclude_patterns = ['_build', 'Thumbs.db', '.DS_Store']
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#options-for-html-output
 
 html_theme = 'sphinx_rtd_theme'
-html_static_path = ['_static', 'assets']
+# '_static' was listed but does not exist, which warned on every build.
+html_static_path = ['assets']
