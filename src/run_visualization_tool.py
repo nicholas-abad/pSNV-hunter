@@ -20,10 +20,14 @@ from _config import EXAMPLE_FILES, REQUIRED_COLUMNS, DATAFRAME_SETTINGS, PATH_TO
 from _visualization_styles import PLOTLY_BOLDED_STYLE, SEPARATION_LINE_FOR_TABS, NUCLEOTIDE_COLORS, UNKNOWN_BASE_COLOR
 
 # Initialize the Dash app with Bootstrap
+# Bootstrap is served from src/assets/dash-bootstrap/, not from a CDN, so the
+# app renders correctly offline -- see the README in that directory. There is
+# deliberately no external_stylesheets: setting it alongside the vendored copy
+# loaded Bootstrap twice, and because assets are served after external
+# stylesheets the vendored file won, silently overriding the CDN version.
 app = dash.Dash(
-    __name__, 
-    suppress_callback_exceptions=True, 
-    external_stylesheets=[dbc.themes.BOOTSTRAP], 
+    __name__,
+    suppress_callback_exceptions=True,
     title="pSNV Hunter"
 )
 
