@@ -5,6 +5,9 @@ _build/
 
 src/personal
 
+# pytest
+.pytest_cache/
+
 # Python bytecode
 __pycache__/
 *.py[cod]

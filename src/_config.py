@@ -74,6 +74,9 @@ DATAFRAME_SETTINGS = {
     "name_of_pid_column": "pid"
 }
 
+# Reference documentation for the input format, describing each entry in
+# DATAFRAME_SETTINGS above. Not read by the application -- it is here for anyone
+# preparing a .vcf for pSNV Hunter, so please do not remove it as "unused".
 DATAFRAME_SETTING_DESCRIPTION = {
     "name_of_the_gene_column": {
         "description": "Name of the column within the .vcf file that denotes the name of the gene.",
@@ -90,7 +93,9 @@ DATAFRAME_SETTING_DESCRIPTION = {
         "datatype_of_data_within_column": "str",
         "example_of_data_within_column": "A"
     },
-    "name_of_reference_nucleotide_column": {
+    # This key was a duplicate of the one above, so it silently overwrote the
+    # reference-nucleotide entry and left the alternative one undocumented.
+    "name_of_alternative_nucleotide_column": {
         "description": "Name of the column that denotes the alternative nucleotide",
         "datatype_of_data_within_column": "str",
         "example_of_data_within_column": "T"

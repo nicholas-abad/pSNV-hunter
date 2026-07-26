@@ -33,7 +33,6 @@ exclude_patterns = [
     '.git',
     '.github',
     '.pytest_cache',
-    'src/deprecated',
     'src/assets',  # holds a vendored dash-bootstrap README
     'tests',
     'example_data',
