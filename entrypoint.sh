@@ -1,18 +1,16 @@
 #!/bin/sh
+#
+# Kept for anyone invoking the image via this script. The Dockerfile's CMD starts
+# the app directly, so this is no longer the entrypoint.
+#
+# It used to `git pull origin main` on every container start, which meant a
+# container did not run the code it was built from -- restarting it could change
+# the application. The image is now built from its own source, so there is
+# nothing to pull.
 
-# Navigate to the repository inside the container
-cd /app/pSNV-hunter || exit
+set -e
 
-# Pull the latest changes from GitHub
-echo "Pulling latest changes from GitHub..."
-git pull origin main
+cd /app/pSNV-hunter
 
-# Re-sync dependencies. The pull above can advance pyproject.toml/uv.lock past
-# what was installed at image build time, which would otherwise leave the app
-# running against missing or stale packages.
-echo "Syncing dependencies..."
-uv sync --frozen --no-default-groups
-
-# Start the application
 echo "Starting application..."
-uv run python src/run_visualization_tool.py
+exec uv run --frozen --no-default-groups python src/run_visualization_tool.py

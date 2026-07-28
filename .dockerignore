@@ -1,7 +1,25 @@
-# The Dockerfile clones the repository from GitHub and only COPYs entrypoint.sh
-# from the build context, so almost nothing here needs to be sent to the daemon.
-# Without this file the context is ~428MB (mostly .venv) for a 564-byte COPY.
-*
+# The Dockerfile copies the repository from the build context, so exclude only
+# what the image does not need. Excluding .venv matters most: it is ~385MB and
+# would otherwise dominate the context (and shadow the one uv builds inside the
+# image).
+.venv/
+.git/
+.github/
 
-# Keep only what the Dockerfile actually COPYs.
-!entrypoint.sh
+# Generated
+__pycache__/
+*.py[cod]
+_build/
+.pytest_cache/
+.DS_Store
+
+# Documentation sources and screenshots. Not needed at runtime; README.md itself
+# is copied separately because pyproject.toml references it.
+assets/
+conf.py
+index.rst
+Makefile
+make.bat
+
+# Editor/agent scratch
+.claude/
