@@ -20,10 +20,14 @@ from _config import EXAMPLE_FILES, REQUIRED_COLUMNS, DATAFRAME_SETTINGS, PATH_TO
 from _visualization_styles import PLOTLY_BOLDED_STYLE, SEPARATION_LINE_FOR_TABS, NUCLEOTIDE_COLORS, UNKNOWN_BASE_COLOR
 
 # Initialize the Dash app with Bootstrap
+# Bootstrap is served from src/assets/dash-bootstrap/, not from a CDN, so the
+# app renders correctly offline -- see the README in that directory. There is
+# deliberately no external_stylesheets: setting it alongside the vendored copy
+# loaded Bootstrap twice, and because assets are served after external
+# stylesheets the vendored file won, silently overriding the CDN version.
 app = dash.Dash(
-    __name__, 
-    suppress_callback_exceptions=True, 
-    external_stylesheets=[dbc.themes.BOOTSTRAP], 
+    __name__,
+    suppress_callback_exceptions=True,
     title="pSNV Hunter"
 )
 
@@ -913,28 +917,28 @@ def display_graph(selected_rows, active_tab, table_data):
         )
         
         if os.path.exists(path_to_potential_tornado_plot_folder):
-            try:
-                path_to_zoomed = glob.glob(
-                    os.path.join(
-                        path_to_potential_tornado_plot_folder, f"{chromosome}_{gene}_zoomed.png"
-                    )
-                )[0]
-                path_to_not_zoomed = glob.glob(
-                    os.path.join(
-                        path_to_potential_tornado_plot_folder,
-                        f"{chromosome}_{gene}_not_zoomed.png",
-                    )
-                )[0]
+            # glob for an exact filename only to tolerate the file being absent;
+            # os.path.exists says the same thing without the [0] IndexError.
+            path_to_zoomed = os.path.join(
+                path_to_potential_tornado_plot_folder, f"{chromosome}_{gene}_zoomed.png"
+            )
+            path_to_not_zoomed = os.path.join(
+                path_to_potential_tornado_plot_folder,
+                f"{chromosome}_{gene}_not_zoomed.png",
+            )
 
-                if os.path.exists(path_to_zoomed) and os.path.exists(
-                    path_to_not_zoomed
-                ):
-                    zoomed_encoded = base64.b64encode(
-                        open(path_to_zoomed, "rb").read()
-                    )
-                    not_zoomed_encoded = base64.b64encode(
-                        open(path_to_not_zoomed, "rb").read()
-                    )
+            if os.path.exists(path_to_zoomed) and os.path.exists(path_to_not_zoomed):
+                try:
+                    with open(path_to_zoomed, "rb") as handle:
+                        zoomed_encoded = base64.b64encode(handle.read())
+                    with open(path_to_not_zoomed, "rb") as handle:
+                        not_zoomed_encoded = base64.b64encode(handle.read())
+                except OSError:
+                    # Unreadable file: fall through to the "not found" message
+                    # below. The old bare `except:` built that message but never
+                    # returned it, and swallowed every error including typos.
+                    pass
+                else:
                     return [
                         html.Img(
                             src="data:image/png;base64,{}".format(
@@ -958,8 +962,6 @@ def display_graph(selected_rows, active_tab, table_data):
                             style={"display": "inline-block"}
                         ),
                     ]
-            except:
-                [html.Div("No Tornado Plots of this gene")]
 
         return [html.Div("No Tornado Plots of this gene")]
         

@@ -49,7 +49,7 @@ jobs:
         run: uv sync --frozen --group docs
 
       # Read the Docs builds this same conf.py and docs group, so a break here is
-      # a break there. Not run with -W: the build currently emits ~90 warnings
-      # that predate this workflow, so failing on them would only mask real ones.
+      # a break there. -W turns warnings into errors, which is only viable now
+      # that the build is warning-free; keep it that way.
       - name: Build documentation
-        run: uv run --group docs sphinx-build -b html . _build/html
+        run: uv run --group docs sphinx-build -W -b html . _build/html

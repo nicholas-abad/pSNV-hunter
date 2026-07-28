@@ -46,7 +46,7 @@
 
 ![](./assets/run_visualization_tool.png)
 
-By default, pSNV Hunter will be running locally at the location listed, which by default and in this case is [http://127.0.0.1:8050](http://127.0.0.1:8050) or [localhost:8050](localhost:8050).
+By default, pSNV Hunter will be running locally at the location listed, which by default and in this case is [http://127.0.0.1:8050](http://127.0.0.1:8050) or [localhost:8050](http://localhost:8050).
 
 6. You can either click the link if it’s clickable or open a browser and manually type the full link into the address bar. An example can be seen below:
 
@@ -71,7 +71,7 @@ By default, pSNV Hunter will be running locally at the location listed, which by
 
 This section will outline the main features of pSNV-Hunter and how to use it. As a reminder, the main goal of **_pSNV Hunter_** is to individually analyze mutations, particularly SNVs within the promoter that have passed the REMIND-Cancer pipeline.
 
-#### Loading in two example datasets
+### Loading in two example datasets
 
 You can load two example datasets included in the repository by clicking the `Load Example Files` button [Step 1]. Conversely, if you wanted to input your own .vcf files, you can load them by clicking on the `Drop and Drag or Select Files` button above it.
 
@@ -79,7 +79,7 @@ Once files are loaded in, basic details such as the filename, the number of rows
 
 ![](./assets/loading_in_data.png)
 
-#### Choose the dataset to analyze
+### Choose the dataset to analyze
 
 A window will appear on the left, displaying the uploaded file names along with `Interesting Mutations`. To switch between files, simply click on the desired file [Step 1] and then press `Okay` [Step 2]. The selected file name will be displayed above the file list.
 
@@ -87,7 +87,7 @@ If you need to go back to the file uploader page, click the red `Return to File 
 
 ![](./assets/choosing_dataset.png)
 
-#### Filter, sort, and download the table
+### Filter, sort, and download the table
 
 The file you selected will now be displayed in a table-like format as seen below. Conversely, to switch between the uploaded files click on the `View Uploaded Files` button.
 
@@ -98,7 +98,7 @@ Using this table, you can filter, sort, and download the dataset. The example be
 ![](./assets/vertical_filtering_sorting_downloading.png)
 <br>
 
-#### Selecting a mutation
+### Selecting a mutation
 
 To view detailed information about an individual, sample-specific mutation, click the blue button to the left of the mutation of interest within the table [Step 1].
 
@@ -163,7 +163,7 @@ These plots (and all subsequent visualizations) are **interactive**, enabling us
 
 https://github.com/user-attachments/assets/07d8c7d2-4a21-4019-aed5-fae15564ab6e
 
-Below the violin plot, the **NCBI gene function** is shown if available. These descriptions were sourced from [this repository](https://github.com/nicholas-abad/ncbi_gene_names_and_descriptions) and last updated on 4 February 2025. The definitions should align with those on [GeneCards.com](GeneCards.com).
+Below the violin plot, the **NCBI gene function** is shown if available. These descriptions were sourced from [this repository](https://github.com/nicholas-abad/ncbi_gene_names_and_descriptions) and last updated on 4 February 2025. The definitions should align with those on [GeneCards.com](https://www.genecards.org).
 
 **Notes About The Code**
 Placeholder.
