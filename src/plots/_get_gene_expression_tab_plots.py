@@ -77,14 +77,14 @@ def gene_expression_violin_plot(
                         recurrence_without_ge_data_available[cohort] = 0
                     recurrence_without_ge_data_available[cohort] += 1
                     continue
-                if selection == "zscore":
-                    score = zscore
-                elif selection == "raw":
-                    score = raw
-                elif selection == "log":
-                    score = log
-                else:
-                    assert False
+                # Coerce to float: these come straight out of a string split, and
+                # plotting strings against the violins' numeric y axis leaves
+                # plotly to guess the axis type. A single non-numeric value would
+                # flip the whole axis to categorical and scramble the plot.
+                try:
+                    score = float({"zscore": zscore, "raw": raw, "log": log}[selection])
+                except (TypeError, ValueError):
+                    continue
 
                 fig.add_trace(
                     go.Scatter(
