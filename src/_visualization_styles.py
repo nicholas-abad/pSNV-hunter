@@ -2,7 +2,7 @@ from dash import html
 
 PLOTLY_BOLDED_STYLE = {
     "fontSize": "18px",     # Match Plotly's default title size
-    "color": "##2b3f5e",        # Match Plotly's default title color
+    "color": "#2b3f5e",         # Match Plotly's default title color
     "fontWeight": "bold",   # Ensure bold styling
     "textAlign": "center"   # Center the title horizontally
 }

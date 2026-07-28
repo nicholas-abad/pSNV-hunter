@@ -85,6 +85,59 @@ def test_every_callback_target_exists_somewhere(app_module):
     assert not unknown, f"callbacks reference undefined component ids: {unknown}"
 
 
+def test_no_callback_is_bound_to_a_private_helper(app_module):
+    """Every @app.callback must decorate the callback it belongs to.
+
+    Inserting a helper function *between* a decorator and its function silently
+    rebinds the callback to the helper. The app still imports, every direct
+    function call in the test suite still passes, and the callback registry still
+    looks the right size -- but at runtime Dash calls the helper with the
+    callback's arguments and raises TypeError. This happened twice: to
+    display_selected_file (via _dropdown_options_for_interesting) and to
+    manage_notes (via _note_key).
+    """
+    import ast
+    import inspect
+
+    tree = ast.parse(inspect.getsource(app_module))
+    bound = [
+        node.name
+        for node in tree.body
+        if isinstance(node, ast.FunctionDef)
+        and any(
+            isinstance(d, ast.Call) and getattr(d.func, "attr", None) == "callback"
+            for d in node.decorator_list
+        )
+    ]
+    assert bound, "no callbacks found -- the check itself is broken"
+    private = [name for name in bound if name.startswith("_")]
+    assert not private, (
+        f"@app.callback is bound to private helper(s): {private}. A helper was "
+        "probably inserted between a decorator and its function."
+    )
+
+
+def test_every_callback_accepts_the_arguments_dash_will_pass(app_module):
+    """Arity must match the declared Inputs + State.
+
+    This is the symptom a misbound decorator produces at runtime, checked
+    statically so it does not need a browser to surface.
+    """
+    import inspect
+
+    for key, callback in app_module.app.callback_map.items():
+        function = callback["callback"]
+        target = getattr(function, "__wrapped__", function)
+        expected = len(callback["inputs"]) + len(callback["state"])
+        parameters = inspect.signature(target).parameters
+        if any(p.kind is inspect.Parameter.VAR_POSITIONAL for p in parameters.values()):
+            continue
+        assert len(parameters) == expected, (
+            f"{target.__name__} (for {key}) takes {len(parameters)} argument(s) "
+            f"but Dash will pass {expected}"
+        )
+
+
 def test_descriptions_database_is_not_fetched_at_import(app_module):
     """Importing the app must not require network access."""
     assert hasattr(app_module, "get_descriptions_database")

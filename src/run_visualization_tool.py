@@ -678,14 +678,16 @@ def update_file_list(pathname):
 )
 def display_selected_file(n_clicks):
     if not ctx.triggered:
-        return [], [], [], [], ""
+        return [], [], {}, [], ""
 
     triggered_id = ctx.triggered_id['name']
     if triggered_id in uploaded_files:
+        # Copy before adding the column: df.insert() used to mutate the frame
+        # held in uploaded_files, so merely *viewing* a file altered what was
+        # stored for it, and the change persisted whether or not it was saved.
         df = uploaded_files[triggered_id]
-
-        # Add the "interesting" column if it doesn't exist
         if "interesting" not in df.columns:
+            df = df.copy()
             df.insert(0, "interesting", " ")  # Add column at the first position
 
         # Prepare the DataTable columns
@@ -1047,11 +1049,17 @@ def update_tf_plot(active_tf, selected_rows, table_data):
                 [
                     html.Br(),
                     html.Div(id="display-mutation"),
+                    # Bounds and marks are replaced by
+                    # display_original_sequence_slider as soon as a TF is
+                    # selected, from the real sequence-context length. These
+                    # placeholders were `0, 20, 5` with a single-element
+                    # `value=[10]` -- a step of 5 against per-base marks, and one
+                    # handle on a two-handle slider.
                     dcc.RangeSlider(
-                        0,
-                        20,
-                        5,
-                        value=[10],
+                        min=1,
+                        max=1,
+                        step=1,
+                        value=[1, 1],
                         id="display-original-sequence-slider",
                     ),
                     html.Br(),
@@ -1215,10 +1223,45 @@ def display_original_sequence_slider(active_tab, selected_rows, table_data):
     minimum = 1
     maximum = len(sequence_context)
 
-    value = [1, int(maximum) + 1]
-    
+    # Span the whole sequence. This was [1, maximum + 1], i.e. one past `max`.
+    value = [minimum, maximum]
+
     return minimum, maximum, value, marks_dictionary
     
+def _note_key(row) -> str:
+    """Stable identifier for the mutation a note belongs to.
+
+    Must depend only on the mutation itself. This previously appended the
+    `selected_rows` list, so the key embedded the row's *position* in the table
+    -- and because the table has native sorting and filtering enabled, sorting
+    it gave the same mutation a different key and its notes silently vanished.
+    """
+    return "_".join([
+        f"chr{row.get(NAME_OF_CHROMOSOME_COLUMN)}",
+        str(row.get(NAME_OF_POSITION_COLUMN)),
+        str(row.get(NAME_OF_REFERENCE_NUCLEOTIDE_COLUMN)),
+        str(row.get(NAME_OF_ALTERNATIVE_NUCLEOTIDE_COLUMN)),
+        str(row.get(NAME_OF_PID_COLUMN)),
+    ])
+
+
+def _persist_notes_to_dataset(table_data, selected_index, notes):
+    """Mirror a row's notes into the stored dataset, if a file is selected.
+
+    Skipped when nothing is selected: writing unconditionally created a phantom
+    `uploaded_files[None]` entry, which then showed up in the file list and in
+    the download.
+    """
+    if chosen_filename is None or chosen_filename not in uploaded_files:
+        return
+    updated = pd.DataFrame(table_data)
+    if "notes" not in updated.columns:
+        updated["notes"] = ""
+        updated["notes"] = updated["notes"].astype("object")
+    updated.at[selected_index, "notes"] = notes
+    uploaded_files[chosen_filename] = updated
+
+
 @app.callback(
     [Output('notes-store', 'data'),
      Output('notes-display', 'children')],
@@ -1240,37 +1283,35 @@ def manage_notes(submit_click, delete_clicks, new_note, selected_rows, table_dat
     if not selected_rows or not table_data:
         return notes_store, html.Div("No row selected.", style={"color": "gray"})
 
-    # Get the selected row identifier
-    selected_row = table_data[selected_rows[0]]
-    row_id = f"chr{selected_row[NAME_OF_CHROMOSOME_COLUMN]}_{selected_row[NAME_OF_POSITION_COLUMN]}_{selected_row['pid']}_{selected_rows}"
+    # Identify the selected mutation.
+    selected_index = selected_rows[0]
+    row_id = _note_key(table_data[selected_index])
 
     # Handle note submission
     if ctx.triggered_id == 'free-text-preview-button' and new_note:
         timestamp = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
         note_entry = {"note": new_note, "timestamp": timestamp}
 
-        if row_id in notes_store:
-            notes_store[row_id].append(note_entry)
-        else:
-            notes_store[row_id] = [note_entry]
-            
-        updated_table_data = pd.DataFrame(table_data)
-        updated_table_data.at[selected_rows[0], "notes"] = notes_store[row_id]
-        
-        uploaded_files[chosen_filename] = updated_table_data
+        notes_store.setdefault(row_id, []).append(note_entry)
+        _persist_notes_to_dataset(table_data, selected_index, notes_store[row_id])
 
     # Handle note deletion
-    elif isinstance(ctx.triggered_id, dict) and ctx.triggered_id['type'] == 'delete-note':
-        row_id = ctx.triggered_id['row_id']
-        index_to_delete = ctx.triggered_id['index']
+    elif isinstance(ctx.triggered_id, dict) and ctx.triggered_id.get('type') == 'delete-note':
+        # Delete from whichever row the button belongs to, but keep `row_id`
+        # pointing at the selected mutation so the display below stays correct.
+        target_id = ctx.triggered_id.get('row_id')
+        index_to_delete = ctx.triggered_id.get('index')
 
-        if row_id in notes_store and index_to_delete < len(notes_store[row_id]):
-            del notes_store[row_id][index_to_delete]
-            
-        updated_table_data = pd.DataFrame(table_data)
-        updated_table_data.at[selected_rows[0], "notes"] = notes_store[row_id]
-        
-        uploaded_files[chosen_filename] = updated_table_data
+        existing = notes_store.get(target_id)
+        if existing and index_to_delete is not None and index_to_delete < len(existing):
+            del existing[index_to_delete]
+            # Drop the key entirely once its last note is gone, so the mutation
+            # does not linger in the store with an empty list.
+            if not existing:
+                del notes_store[target_id]
+
+        if target_id == row_id:
+            _persist_notes_to_dataset(table_data, selected_index, notes_store.get(row_id, []))
 
     # Prepare notes display for the selected row
     row_notes = notes_store.get(row_id, [])
