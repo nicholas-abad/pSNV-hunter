@@ -21,6 +21,26 @@
 
 ---
 
+## Scope and intended use
+
+pSNV Hunter is a **single-researcher tool, run locally**. Uploaded datasets, the
+selected file and saved annotations are held in the server process, shared across
+every browser tab connected to it — there is no per-user session.
+
+That means one instance serves one researcher. Two people pointed at the same
+instance will overwrite each other's uploads, file selection and notes. Please:
+
+* run your own instance rather than sharing one, and
+* do not publish the port to a shared network. The Docker image binds `0.0.0.0`
+  so that `docker run -p 8050:8050` works, which reaches any host that can route
+  to the container.
+
+Debug mode is off by default. Leave it off outside local development: it serves
+the Werkzeug console, which allows arbitrary code execution to anyone who can
+reach the port. `PSNV_HOST`, `PSNV_PORT` and `PSNV_DEBUG` override the defaults.
+
+---
+
 ## Run pSNV Hunter
 
 ### Option 1: Locally
@@ -56,15 +76,24 @@ By default, pSNV Hunter will be running locally at the location listed, which by
 
 
 ### Option 2: Run with Docker
-1. Pull the latest image
+
+1. Pull the published image
    ```
    docker pull nicholasabad/psnv-hunter:beta_0.1
    ```
-3. Run while exposing port 8050
+   or build it from your checkout, which is the only way to run local changes:
+   ```
+   docker build -t psnv-hunter .
+   ```
+2. Run while exposing port 8050
    ```
    docker run -p 8050:8050 nicholasabad/psnv-hunter:beta_0.1
    ```
-5. Navigate to localhost:8050 in your browser.
+3. Navigate to [localhost:8050](http://localhost:8050) in your browser.
+
+The image is built from the source in the build context and does **not** update
+itself at runtime, so a given tag always runs the same code. Rebuild to pick up
+changes.
 
 
 ## Tutorial
@@ -82,6 +111,17 @@ Once files are loaded in, basic details such as the filename, the number of rows
 ### Choose the dataset to analyze
 
 A window will appear on the left, displaying the uploaded file names along with `Interesting Mutations`. To switch between files, simply click on the desired file [Step 1] and then press `Okay` [Step 2]. The selected file name will be displayed above the file list.
+
+`Interesting Mutations` is not a file but a combined view: it gathers every
+mutation you have marked `yes` or `maybe` in the `interesting` column, from **all**
+loaded datasets, into one table. A `source_file` column records which dataset each
+row came from, and the entry in the list shows how many mutations are currently
+marked.
+
+Marks are picked up once you press `Save Interesting Column`, so save a dataset
+before expecting its mutations to appear here. Being a derived view, it cannot
+itself be saved — edit the individual datasets — but it can be downloaded with
+`Download Dataset`.
 
 If you need to go back to the file uploader page, click the red `Return to File Uploader` button at the bottom left.
 

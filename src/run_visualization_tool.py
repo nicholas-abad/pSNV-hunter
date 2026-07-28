@@ -71,10 +71,57 @@ app.layout = html.Div([
 ])
 
 # Global storage for uploaded files.
+#
+# NOTE: pSNV Hunter is a single-researcher, locally-run tool -- see "Scope and
+# intended use" in README.md. This state is process-wide rather than per-session,
+# so two people pointed at one instance would overwrite each other's uploads and
+# file selection. That is an accepted limitation of the intended use, not an
+# oversight: do not expose an instance to more than one user.
 uploaded_files = {}
 
 # Placeholder for the selected dataframe.
 chosen_filename = None
+
+# Values of the "interesting" column that mark a mutation as worth revisiting.
+INTERESTING_VALUES = ("yes", "maybe")
+
+# Sentinel filename for the aggregated view, rather than a real uploaded file.
+INTERESTING_MUTATIONS_KEY = "interest-mutations-dataframe"
+INTERESTING_MUTATIONS_LABEL = "Interesting Mutations"
+
+# Column added to the aggregate to record which dataset each row came from.
+SOURCE_FILE_COLUMN = "source_file"
+
+
+def collect_interesting_mutations() -> pd.DataFrame:
+    """Gather every mutation marked interesting, across all uploaded datasets.
+
+    A mutation counts as interesting when its "interesting" column is one of
+    INTERESTING_VALUES. That column only exists on a dataset once it has been
+    saved with the "Save Interesting Column" button, so this reflects saved
+    marks -- viewing a file no longer adds the column implicitly.
+
+    Returns an empty frame when nothing is marked, so callers can treat the
+    result uniformly.
+    """
+    collected = []
+    for filename, df in uploaded_files.items():
+        if filename == INTERESTING_MUTATIONS_KEY or "interesting" not in df.columns:
+            continue
+        marked = df[
+            df["interesting"].astype(str).str.strip().str.lower().isin(INTERESTING_VALUES)
+        ]
+        if marked.empty:
+            continue
+        marked = marked.copy()
+        marked.insert(0, SOURCE_FILE_COLUMN, filename)
+        collected.append(marked)
+
+    if not collected:
+        return pd.DataFrame()
+    # sort=False keeps each dataset's column order; datasets with differing
+    # columns still combine, with missing values left as NaN.
+    return pd.concat(collected, ignore_index=True, sort=False)
 
 # Gene/TF name and description database.
 # NOTE: Taken from https://github.com/nicholas-abad/ncbi_gene_names_and_descriptions
@@ -475,6 +522,14 @@ def display_saving_interesting_message(n_clicks, data_table):
     # selected to save changes.") described a different condition entirely.
     if chosen_filename is None:
         return "No file selected to save changes."
+    if chosen_filename == INTERESTING_MUTATIONS_KEY:
+        # The aggregate is derived, not a dataset. Saving it would store a
+        # pseudo-file under the sentinel name, which would then be listed
+        # alongside real uploads and re-aggregated from itself.
+        return (
+            f"'{INTERESTING_MUTATIONS_LABEL}' is a combined view and cannot be saved. "
+            "Edit and save the individual datasets instead."
+        )
     if not data_table:
         return "There is no data to save."
 
@@ -651,19 +706,50 @@ def update_file_list(pathname):
                 )
             )
         )
+    # Aggregated view of everything marked interesting across all datasets.
+    interesting_count = len(collect_interesting_mutations())
     file_list.append(
         dbc.NavItem(
             dbc.NavLink(
                 [
-                    html.Div("Interesting Mutations", style={"fontWeight": "bold"}),  # File name in bold
+                    html.Div(INTERESTING_MUTATIONS_LABEL, style={"fontWeight": "bold"}),
+                    html.Div(
+                        f"{interesting_count} mutation{'' if interesting_count == 1 else 's'} "
+                        "marked yes/maybe",
+                        style={"fontSize": "small", "color": "gray"},
+                    ),
                 ],
                 href="#",
-                id={'type': 'file-link', 'name': "interest-mutations-dataframe"}
+                id={'type': 'file-link', 'name': INTERESTING_MUTATIONS_KEY}
             )
         )
     )
 
     return file_list
+
+
+def _dropdown_options_for_interesting():
+    return {
+        "interesting": {
+            "options": [
+                {"label": "Yes", "value": "yes"},
+                {"label": "Maybe", "value": "maybe"},
+                {"label": "No", "value": "no"},
+                {"label": " ", "value": " "},
+            ]
+        }
+    }
+
+
+def _table_columns(df: pd.DataFrame):
+    return [
+        {
+            "name": col,
+            "id": col,
+            "presentation": "dropdown" if col == "interesting" else "input",
+        }
+        for col in df.columns
+    ]
 
 
 # Callback to display selected file in the DataTable and reset selected rows
@@ -681,6 +767,24 @@ def display_selected_file(n_clicks):
         return [], [], {}, [], ""
 
     triggered_id = ctx.triggered_id['name']
+
+    # The aggregated view across all datasets, rather than one uploaded file.
+    if triggered_id == INTERESTING_MUTATIONS_KEY:
+        interesting = collect_interesting_mutations()
+        if interesting.empty:
+            return (
+                [], [], {}, [],
+                "No mutations have been marked as 'yes' or 'maybe' yet. Mark them in "
+                "a dataset's 'interesting' column and press 'Save Interesting Column'.",
+            )
+        return (
+            interesting.to_dict('records'),
+            _table_columns(interesting),
+            _dropdown_options_for_interesting(),
+            [],
+            "",
+        )
+
     if triggered_id in uploaded_files:
         # Copy before adding the column: df.insert() used to mutate the frame
         # held in uploaded_files, so merely *viewing* a file altered what was
@@ -690,27 +794,8 @@ def display_selected_file(n_clicks):
             df = df.copy()
             df.insert(0, "interesting", " ")  # Add column at the first position
 
-        # Prepare the DataTable columns
-        columns = [
-            {
-                "name": col,
-                "id": col,
-                "presentation": "dropdown" if col == "interesting" else "input"
-            }
-            for col in df.columns
-        ]
-
-        # Define dropdown options for the "interesting" column
-        dropdown_options = {
-            "interesting": {
-                "options": [
-                    {"label": "Yes", "value": "yes"},
-                    {"label": "Maybe", "value": "maybe"},
-                    {"label": "No", "value": "no"},
-                    {"label": " ", "value": " "},
-                ]
-            }
-        }
+        columns = _table_columns(df)
+        dropdown_options = _dropdown_options_for_interesting()
 
         return (
             df.to_dict('records'),  # Data for the DataTable
