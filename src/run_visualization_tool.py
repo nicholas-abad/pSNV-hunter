@@ -1228,17 +1228,6 @@ def display_original_sequence_slider(active_tab, selected_rows, table_data):
 
     return minimum, maximum, value, marks_dictionary
     
-@app.callback(
-    [Output('notes-store', 'data'),
-     Output('notes-display', 'children')],
-    [Input('free-text-preview-button', 'n_clicks'),
-     Input({'type': 'delete-note', 'row_id': ALL, 'index': ALL}, 'n_clicks')],
-    [State('free-text', 'value'),
-     State('data-table', 'selected_rows'),
-     State('data-table', 'data'),
-     State('notes-store', 'data')],
-    prevent_initial_call=True
-)
 def _note_key(row) -> str:
     """Stable identifier for the mutation a note belongs to.
 
@@ -1273,6 +1262,17 @@ def _persist_notes_to_dataset(table_data, selected_index, notes):
     uploaded_files[chosen_filename] = updated
 
 
+@app.callback(
+    [Output('notes-store', 'data'),
+     Output('notes-display', 'children')],
+    [Input('free-text-preview-button', 'n_clicks'),
+     Input({'type': 'delete-note', 'row_id': ALL, 'index': ALL}, 'n_clicks')],
+    [State('free-text', 'value'),
+     State('data-table', 'selected_rows'),
+     State('data-table', 'data'),
+     State('notes-store', 'data')],
+    prevent_initial_call=True
+)
 def manage_notes(submit_click, delete_clicks, new_note, selected_rows, table_data, notes_store):
     ctx = dash.callback_context
 
